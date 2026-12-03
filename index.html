@@ -721,7 +721,9 @@
 
     function getBuyerOrders() {
       const myIds = loadBuyerOrderIds();
-      return ordersList.filter(o => myIds.has(o.orderId));
+      return ordersList
+        .filter(o => myIds.has(o.orderId))
+        .sort((a, b) => (parseInt(b.queueNumber, 10) || 0) - (parseInt(a.queueNumber, 10) || 0));
     }
 
     function loadJsonLocal(key) {
@@ -792,22 +794,35 @@
       return 1;
     }
 
-    function mergeOrders(serverOrders, localOrders, sortByNewestTime = false) {
-      const map = new Map();
+    function mergeOrders(serverOrders, localOrders, sortByNewestTime = false, trustServerQueue = false) {
+      const hasServerList = Array.isArray(serverOrders);
+      const serverMap = new Map();
 
-      (Array.isArray(serverOrders) ? serverOrders : []).forEach((item, idx) => {
-        const norm = normalizeOrder(item, idx);
-        map.set(norm.orderId, norm);
-      });
+      if (hasServerList) {
+        serverOrders.forEach((item, idx) => {
+          const norm = normalizeOrder(item, idx);
+          serverMap.set(norm.orderId, norm);
+        });
+      }
+
+      const map = new Map(serverMap);
 
       (Array.isArray(localOrders) ? localOrders : []).forEach((item, idx) => {
         const norm = normalizeOrder(item, idx);
         if (!map.has(norm.orderId)) {
+          // Jika data server sudah berhasil diambil dan tidak memuat orderId ini,
+          // anggap orderId tersebut sudah direset di server agar tidak memunculkan antrean lama.
+          if (hasServerList && trustServerQueue) {
+            return;
+          }
           map.set(norm.orderId, norm);
         } else {
           const existing = map.get(norm.orderId);
           if (statusPriority(norm.status) > statusPriority(existing.status)) {
             existing.status = norm.status;
+          }
+          if (!trustServerQueue && norm.queueNumber) {
+            existing.queueNumber = norm.queueNumber;
           }
         }
       });
@@ -818,16 +833,17 @@
         }
         const numA = parseInt(a.queueNumber, 10) || 0;
         const numB = parseInt(b.queueNumber, 10) || 0;
-        return numB - numA;
+        if (numB !== numA) return numB - numA;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
     }
 
     async function syncOrdersFromBackend() {
       const localOrders = loadJsonLocal(STORAGE_KEY);
       const localSales = loadJsonLocal(SALES_STORAGE_KEY);
-      ordersList = mergeOrders([], localOrders, false);
+      ordersList = mergeOrders(null, localOrders, false, false);
       const paidLocalOrders = ordersList.filter(o => o.status !== 'Menunggu Tunai');
-      salesHistoryList = mergeOrders(paidLocalOrders, localSales, true);
+      salesHistoryList = mergeOrders(paidLocalOrders, localSales, true, false);
 
       try {
         const [ordersRes, salesRes] = await Promise.all([
@@ -838,7 +854,7 @@
         if (ordersRes && ordersRes.ok) {
           const data = await ordersRes.json().catch(() => ({}));
           const remoteOrders = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : []);
-          ordersList = mergeOrders(remoteOrders, localOrders, false);
+          ordersList = mergeOrders(remoteOrders, localOrders, false, true);
           saveJsonLocal(STORAGE_KEY, ordersList);
         }
 
@@ -846,10 +862,10 @@
         if (salesRes && salesRes.ok) {
           const sData = await salesRes.json().catch(() => ({}));
           const remoteSales = Array.isArray(sData) ? sData : (Array.isArray(sData.data) ? sData.data : []);
-          salesHistoryList = mergeOrders([...remoteSales, ...paidOrdersNow], localSales, true);
+          salesHistoryList = mergeOrders([...remoteSales, ...paidOrdersNow], localSales, true, false);
           saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
         } else {
-          salesHistoryList = mergeOrders(paidOrdersNow, localSales, true);
+          salesHistoryList = mergeOrders(paidOrdersNow, localSales, true, false);
           saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
         }
       } catch {}
@@ -860,14 +876,7 @@
 
     async function persistOrderToBackend(orderObj) {
       saveBuyerOrderId(orderObj.orderId);
-      ordersList = mergeOrders([orderObj], ordersList, false);
-      saveJsonLocal(STORAGE_KEY, ordersList);
-      if (orderObj.status !== 'Menunggu Tunai') {
-        salesHistoryList = mergeOrders([orderObj], salesHistoryList, true);
-        saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
-      }
       knownOrderIds.add(orderObj.orderId);
-      updateQuickOmsetBadge();
 
       try {
         const res = await fetch(`${API_BASE_URL}/api/orders`, {
@@ -877,15 +886,26 @@
         });
         const saved = await res.json().catch(() => null);
         if (saved && saved.success && saved.data) {
-          ordersList = mergeOrders([saved.data], ordersList, false);
+          const finalOrder = normalizeOrder(saved.data, 0);
+          ordersList = mergeOrders([finalOrder], ordersList, false, false);
           saveJsonLocal(STORAGE_KEY, ordersList);
-          if (saved.data.status !== 'Menunggu Tunai') {
-            salesHistoryList = mergeOrders([saved.data], salesHistoryList, true);
+          if (finalOrder.status !== 'Menunggu Tunai') {
+            salesHistoryList = mergeOrders([finalOrder], salesHistoryList, true, false);
             saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
           }
           updateQuickOmsetBadge();
+          return finalOrder;
         }
       } catch {}
+
+      ordersList = mergeOrders([orderObj], ordersList, false, false);
+      saveJsonLocal(STORAGE_KEY, ordersList);
+      if (orderObj.status !== 'Menunggu Tunai') {
+        salesHistoryList = mergeOrders([orderObj], salesHistoryList, true, false);
+        saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
+      }
+      updateQuickOmsetBadge();
+      return orderObj;
     }
 
     async function updateOrderStatusOnBackend(orderId, status) {
@@ -894,7 +914,7 @@
 
       const updatedTarget = ordersList.find(item => item.orderId === orderId);
       if (updatedTarget && status !== 'Menunggu Tunai') {
-        salesHistoryList = mergeOrders([updatedTarget], salesHistoryList, true);
+        salesHistoryList = mergeOrders([updatedTarget], salesHistoryList, true, false);
         saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
       }
       updateQuickOmsetBadge();
@@ -1207,9 +1227,9 @@
       if (selectedPaymentMethod === 'TUNAI') {
         statusText.textContent = 'Mencatat pesanan tunai ke antrean kasir...';
         try {
-          await completeOrder(name, email, itemsSnapshot, total, null, 'TUNAI');
+          const confirmed = await completeOrder(name, email, itemsSnapshot, total, null, 'TUNAI');
           procModal.classList.remove('open');
-          showToast('Pesanan tunai dibuat! Bayar di kasir agar struk dikirim ke emailmu.');
+          showToast(`Pesanan tunai #${confirmed.queueNumber} dibuat! Bayar di kasir agar struk dikirim ke emailmu.`);
           openOrderModal();
         } catch {
           procModal.classList.remove('open');
@@ -1254,8 +1274,8 @@
 
         window.snap.pay(token, {
           onSuccess: async function(res) {
-            await completeOrder(name, email, itemsSnapshot, total, orderIdFromServer || (res && res.order_id), 'QRIS');
-            showToast('Pembayaran QRIS berhasil. Pesanan masuk ke antrean.');
+            const confirmed = await completeOrder(name, email, itemsSnapshot, total, orderIdFromServer || (res && res.order_id), 'QRIS');
+            showToast(`Pembayaran QRIS berhasil. Antrean #${confirmed.queueNumber} masuk antrean.`);
           },
           onPending: function() {
             showToast('Pembayaran belum selesai. Pesanan belum masuk ke antrean.');
@@ -1277,8 +1297,14 @@
     async function completeOrder(name, email, itemsSnapshot, total, customOrderId = null, paymentMethod = 'QRIS') {
       const now = new Date();
       const isCash = paymentMethod === 'TUNAI';
-      const orderObj = normalizeOrder({
+      const maxQueueNum = ordersList.reduce((maxVal, o) => {
+        const parsed = parseInt(String(o.queueNumber || '0').replace(/\D/g, ''), 10);
+        return !Number.isNaN(parsed) && parsed > maxVal ? parsed : maxVal;
+      }, 0);
+
+      const draftOrder = normalizeOrder({
         orderId: customOrderId || ('QMATE-' + (isCash ? 'CASH-' : '') + now.getTime() + '-' + Math.floor(100 + Math.random() * 900)),
+        queueNumber: String(maxQueueNum + 1).padStart(3, '0'),
         customerName: name,
         customerEmail: email,
         paymentMethod,
@@ -1288,11 +1314,12 @@
         date: now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
         time: now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.'),
         status: isCash ? 'Menunggu Tunai' : 'Diproses'
-      }, ordersList.length);
+      }, maxQueueNum);
 
-      await persistOrderToBackend(orderObj);
+      const confirmedOrder = await persistOrderToBackend(draftOrder);
       cart = [];
       updateCartBadge();
+      return confirmedOrder;
     }
 
     function renderOrderCard(o, isAdmin) {
