@@ -62,7 +62,12 @@ function createMailTransporter() {
   if (!user || !pass) return null;
 
   return nodemailer.createTransport({
-    service: 'gmail',
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
     auth: { user, pass }
   });
 }
@@ -88,7 +93,7 @@ async function sendCashOrderEmail(order) {
     `)
     .join('');
 
-  const fromName = process.env.MAIL_FROM_NAME || 'Q-MATE';
+  const fromName = (process.env.MAIL_FROM_NAME || 'Q-MATE').trim();
   const mailOptions = {
     from: `"${fromName}" <${String(process.env.MAIL_USER || '').trim()}>`,
     to: recipient,
@@ -124,6 +129,7 @@ async function sendCashOrderEmail(order) {
   return { sent: true };
 }
 
+// Verifikasi Login Email & Password Admin
 app.post('/api/admin/login', (req, res) => {
   const { email, password } = req.body || {};
   const validEmail = (process.env.ADMIN_EMAIL || 'zibrizabasit16@gmail.com').trim().toLowerCase();
@@ -143,6 +149,7 @@ app.post('/api/admin/login', (req, res) => {
   });
 });
 
+// Transaksi Midtrans Snap (Khusus QRIS)
 app.post('/api/transactions', async (req, res) => {
   try {
     const { customerName, customerEmail, totalAmount, booth, items } = req.body || {};
@@ -233,16 +240,19 @@ app.post('/api/transactions', async (req, res) => {
   }
 });
 
+// Ambil antrean aktif
 app.get('/api/orders', (req, res) => {
   const orders = readOrders();
   res.json({ success: true, data: orders });
 });
 
+// Ambil seluruh arsip penjualan & omset
 app.get('/api/sales', (req, res) => {
   const sales = readSales();
   res.json({ success: true, data: sales });
 });
 
+// Simpan pesanan baru (QRIS langsung masuk omset, Tunai tunggu konfirmasi kasir)
 app.post('/api/orders', (req, res) => {
   const incoming = req.body || {};
   if (!incoming.orderId) {
@@ -296,6 +306,7 @@ app.post('/api/orders', (req, res) => {
   return res.json({ success: true, data: exists });
 });
 
+// Update status pesanan + kirim email struk saat Tunai dikonfirmasi kasir
 app.patch('/api/orders/:orderId', async (req, res) => {
   const { orderId } = req.params;
   const requestedStatus = (req.body && req.body.status) ? req.body.status : 'Selesai';
@@ -336,6 +347,7 @@ app.patch('/api/orders/:orderId', async (req, res) => {
   res.json({ success: true, data: target, email: emailResult });
 });
 
+// Reset antrean aktif ke #001 (arsip omset tetap aman)
 app.post('/api/orders/reset', (req, res) => {
   try {
     const { resetPin } = req.body || {};
@@ -361,6 +373,7 @@ app.post('/api/orders/reset', (req, res) => {
   }
 });
 
+// Hapus seluruh riwayat omset & penjualan
 app.post('/api/sales/clear', (req, res) => {
   try {
     const { resetPin } = req.body || {};
