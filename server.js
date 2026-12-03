@@ -58,7 +58,7 @@ function writeSales(sales) {
 
 function createMailTransporter() {
   const user = (process.env.MAIL_USER || '').trim();
-  const pass = (process.env.MAIL_PASS || '').trim();
+  const pass = (process.env.MAIL_PASS || '').replace(/\s+/g, '').trim();
   if (!user || !pass) return null;
 
   return nodemailer.createTransport({
@@ -75,7 +75,7 @@ async function sendCashOrderEmail(order) {
 
   const transporter = createMailTransporter();
   if (!transporter) {
-    return { sent: false, reason: 'MAIL_USER / MAIL_PASS belum diatur di Railway' };
+    return { sent: false, reason: 'MAIL_USER atau MAIL_PASS belum diatur di Railway' };
   }
 
   const itemsRows = (order.items || [])
@@ -90,7 +90,7 @@ async function sendCashOrderEmail(order) {
 
   const fromName = process.env.MAIL_FROM_NAME || 'Q-MATE';
   const mailOptions = {
-    from: `"${fromName}" <${process.env.MAIL_USER}>`,
+    from: `"${fromName}" <${String(process.env.MAIL_USER || '').trim()}>`,
     to: recipient,
     subject: `Struk Pesanan Tunai #${order.queueNumber} (${order.orderId}) - Q-MATE`,
     html: `
@@ -124,7 +124,6 @@ async function sendCashOrderEmail(order) {
   return { sent: true };
 }
 
-// Verifikasi Login Email & Password Admin
 app.post('/api/admin/login', (req, res) => {
   const { email, password } = req.body || {};
   const validEmail = (process.env.ADMIN_EMAIL || 'zibrizabasit16@gmail.com').trim().toLowerCase();
@@ -144,7 +143,6 @@ app.post('/api/admin/login', (req, res) => {
   });
 });
 
-// Transaksi Midtrans Snap (Khusus QRIS)
 app.post('/api/transactions', async (req, res) => {
   try {
     const { customerName, customerEmail, totalAmount, booth, items } = req.body || {};
@@ -235,19 +233,16 @@ app.post('/api/transactions', async (req, res) => {
   }
 });
 
-// Ambil antrean aktif
 app.get('/api/orders', (req, res) => {
   const orders = readOrders();
   res.json({ success: true, data: orders });
 });
 
-// Ambil seluruh arsip penjualan & omset
 app.get('/api/sales', (req, res) => {
   const sales = readSales();
   res.json({ success: true, data: sales });
 });
 
-// Simpan pesanan baru (QRIS langsung masuk omset, Tunai tunggu konfirmasi kasir)
 app.post('/api/orders', (req, res) => {
   const incoming = req.body || {};
   if (!incoming.orderId) {
@@ -255,11 +250,12 @@ app.post('/api/orders', (req, res) => {
   }
 
   const orders = readOrders();
+  const sales = readSales();
   const exists = orders.find((o) => o.orderId === incoming.orderId);
 
   if (!exists) {
     const now = new Date();
-    const maxExistingQueue = orders.reduce((maxVal, item) => {
+    const maxExistingQueue = [...orders, ...sales].reduce((maxVal, item) => {
       const parsed = parseInt(String(item.queueNumber || '0').replace(/\D/g, ''), 10);
       return !Number.isNaN(parsed) && parsed > maxVal ? parsed : maxVal;
     }, 0);
@@ -288,7 +284,6 @@ app.post('/api/orders', (req, res) => {
     writeOrders(orders);
 
     if (newOrder.status !== 'Menunggu Tunai') {
-      const sales = readSales();
       if (!sales.some((s) => s.orderId === newOrder.orderId)) {
         sales.unshift(newOrder);
         writeSales(sales);
@@ -301,7 +296,6 @@ app.post('/api/orders', (req, res) => {
   return res.json({ success: true, data: exists });
 });
 
-// Update status pesanan + kirim email struk saat Tunai dikonfirmasi kasir
 app.patch('/api/orders/:orderId', async (req, res) => {
   const { orderId } = req.params;
   const requestedStatus = (req.body && req.body.status) ? req.body.status : 'Selesai';
@@ -327,10 +321,14 @@ app.patch('/api/orders/:orderId', async (req, res) => {
   }
 
   let emailResult = null;
-  if (target.status === 'Diproses' && wasPendingCash) {
+  if (target.status === 'Diproses' && (wasPendingCash || target.paymentMethod === 'TUNAI')) {
     try {
       emailResult = await sendCashOrderEmail(target);
+      if (emailResult && !emailResult.sent) {
+        console.error('Email struk tunai tidak terkirim:', emailResult.reason);
+      }
     } catch (err) {
+      console.error('Gagal mengirim email struk tunai:', err.message);
       emailResult = { sent: false, reason: err.message };
     }
   }
@@ -338,7 +336,6 @@ app.patch('/api/orders/:orderId', async (req, res) => {
   res.json({ success: true, data: target, email: emailResult });
 });
 
-// Reset antrean aktif ke #001 (arsip omset tetap aman)
 app.post('/api/orders/reset', (req, res) => {
   try {
     const { resetPin } = req.body || {};
@@ -364,7 +361,6 @@ app.post('/api/orders/reset', (req, res) => {
   }
 });
 
-// Hapus seluruh riwayat omset & penjualan
 app.post('/api/sales/clear', (req, res) => {
   try {
     const { resetPin } = req.body || {};
