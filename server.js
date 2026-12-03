@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const nodemailer = require('nodemailer');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -55,6 +56,74 @@ function writeSales(sales) {
   writeJsonArray(SALES_FILE, sales);
 }
 
+function createMailTransporter() {
+  const user = (process.env.MAIL_USER || '').trim();
+  const pass = (process.env.MAIL_PASS || '').trim();
+  if (!user || !pass) return null;
+
+  return nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user, pass }
+  });
+}
+
+async function sendCashOrderEmail(order) {
+  const recipient = String(order.customerEmail || '').trim();
+  if (!recipient || recipient === '-' || !recipient.includes('@')) {
+    return { sent: false, reason: 'Email pelanggan tidak valid' };
+  }
+
+  const transporter = createMailTransporter();
+  if (!transporter) {
+    return { sent: false, reason: 'MAIL_USER / MAIL_PASS belum diatur di Railway' };
+  }
+
+  const itemsRows = (order.items || [])
+    .map((it) => `
+      <tr>
+        <td style="padding:8px; border-bottom:1px solid #e2e8f0;">${it.nama}</td>
+        <td style="padding:8px; border-bottom:1px solid #e2e8f0; text-align:center;">x${it.qty}</td>
+        <td style="padding:8px; border-bottom:1px solid #e2e8f0; text-align:right;">Rp ${(Number(it.harga) * Number(it.qty)).toLocaleString('id-ID')}</td>
+      </tr>
+    `)
+    .join('');
+
+  const fromName = process.env.MAIL_FROM_NAME || 'Q-MATE';
+  const mailOptions = {
+    from: `"${fromName}" <${process.env.MAIL_USER}>`,
+    to: recipient,
+    subject: `Struk Pesanan Tunai #${order.queueNumber} (${order.orderId}) - Q-MATE`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
+        <h2 style="margin:0 0 6px; color:#A25A34;">Q-MATE — Pembayaran Tunai Diterima</h2>
+        <p style="margin:0 0 14px; color:#64748b; font-size:14px;">Terima kasih, <b>${order.customerName}</b>! Pembayaran tunai kamu sudah dikonfirmasi kasir dan pesanan sedang diproses.</p>
+        <div style="background:#f8fafc; padding:12px; border-radius:8px; margin-bottom:14px; font-size:13px;">
+          <div><b>Nomor Antrean:</b> #${order.queueNumber}</div>
+          <div><b>ID Pesanan:</b> ${order.orderId}</div>
+          <div><b>Metode Bayar:</b> TUNAI (Cash)</div>
+          <div><b>Waktu:</b> ${order.date} • Jam ${order.time}</div>
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:14px; margin-bottom:14px;">
+          <thead>
+            <tr style="background:#fef3c7; text-align:left;">
+              <th style="padding:8px;">Menu</th>
+              <th style="padding:8px; text-align:center;">Qty</th>
+              <th style="padding:8px; text-align:right;">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>${itemsRows}</tbody>
+        </table>
+        <div style="font-size:16px; font-weight:bold; text-align:right; color:#B45309;">
+          Total Dibayar: Rp ${Number(order.totalAmount || 0).toLocaleString('id-ID')}
+        </div>
+      </div>
+    `
+  };
+
+  await transporter.sendMail(mailOptions);
+  return { sent: true };
+}
+
 // Verifikasi Login Email & Password Admin
 app.post('/api/admin/login', (req, res) => {
   const { email, password } = req.body || {};
@@ -75,7 +144,7 @@ app.post('/api/admin/login', (req, res) => {
   });
 });
 
-// Transaksi Midtrans Snap
+// Transaksi Midtrans Snap (Khusus QRIS)
 app.post('/api/transactions', async (req, res) => {
   try {
     const { customerName, customerEmail, totalAmount, booth, items } = req.body || {};
@@ -178,7 +247,7 @@ app.get('/api/sales', (req, res) => {
   res.json({ success: true, data: sales });
 });
 
-// Simpan pesanan baru ke antrean aktif & arsip omset permanen
+// Simpan pesanan baru (QRIS langsung masuk omset, Tunai tunggu konfirmasi kasir)
 app.post('/api/orders', (req, res) => {
   const incoming = req.body || {};
   if (!incoming.orderId) {
@@ -195,28 +264,35 @@ app.post('/api/orders', (req, res) => {
       return !Number.isNaN(parsed) && parsed > maxVal ? parsed : maxVal;
     }, 0);
 
+    const paymentMethod = incoming.paymentMethod === 'TUNAI' ? 'TUNAI' : 'QRIS';
+    const initialStatus = paymentMethod === 'TUNAI' && incoming.status !== 'Diproses' && incoming.status !== 'Selesai'
+      ? 'Menunggu Tunai'
+      : (incoming.status === 'Selesai' ? 'Selesai' : 'Diproses');
+
     const queueNumber = String(maxExistingQueue + 1).padStart(3, '0');
     const newOrder = {
       orderId: incoming.orderId,
       queueNumber,
       customerName: incoming.customerName || 'Pelanggan Q-MATE',
       customerEmail: incoming.customerEmail || 'pelanggan@qmate.com',
+      paymentMethod,
       items: Array.isArray(incoming.items) ? incoming.items : [],
       totalAmount: Number(incoming.totalAmount) || 0,
       createdAt: incoming.createdAt || now.toISOString(),
       date: incoming.date || now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
       time: incoming.time || now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.'),
-      status: incoming.status === 'Selesai' ? 'Selesai' : 'Diproses'
+      status: initialStatus
     };
 
     orders.unshift(newOrder);
     writeOrders(orders);
 
-    // Simpan juga ke arsip penjualan permanen agar omset tetap tercatat walau antrean di-reset
-    const sales = readSales();
-    if (!sales.some((s) => s.orderId === newOrder.orderId)) {
-      sales.unshift(newOrder);
-      writeSales(sales);
+    if (newOrder.status !== 'Menunggu Tunai') {
+      const sales = readSales();
+      if (!sales.some((s) => s.orderId === newOrder.orderId)) {
+        sales.unshift(newOrder);
+        writeSales(sales);
+      }
     }
 
     return res.json({ success: true, data: newOrder });
@@ -225,9 +301,10 @@ app.post('/api/orders', (req, res) => {
   return res.json({ success: true, data: exists });
 });
 
-// Update status pesanan menjadi Selesai
-app.patch('/api/orders/:orderId', (req, res) => {
+// Update status pesanan + kirim email struk saat Tunai dikonfirmasi kasir
+app.patch('/api/orders/:orderId', async (req, res) => {
   const { orderId } = req.params;
+  const requestedStatus = (req.body && req.body.status) ? req.body.status : 'Selesai';
   const orders = readOrders();
   const target = orders.find((o) => o.orderId === orderId);
 
@@ -235,17 +312,30 @@ app.patch('/api/orders/:orderId', (req, res) => {
     return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan' });
   }
 
-  target.status = 'Selesai';
+  const wasPendingCash = target.paymentMethod === 'TUNAI' && target.status !== 'Diproses' && target.status !== 'Selesai';
+  target.status = requestedStatus === 'Diproses' ? 'Diproses' : 'Selesai';
   writeOrders(orders);
 
   const sales = readSales();
   const saleTarget = sales.find((s) => s.orderId === orderId);
   if (saleTarget) {
-    saleTarget.status = 'Selesai';
+    saleTarget.status = target.status;
+    writeSales(sales);
+  } else {
+    sales.unshift({ ...target });
     writeSales(sales);
   }
 
-  res.json({ success: true, data: target });
+  let emailResult = null;
+  if (target.status === 'Diproses' && wasPendingCash) {
+    try {
+      emailResult = await sendCashOrderEmail(target);
+    } catch (err) {
+      emailResult = { sent: false, reason: err.message };
+    }
+  }
+
+  res.json({ success: true, data: target, email: emailResult });
 });
 
 // Reset antrean aktif ke #001 (arsip omset tetap aman)
@@ -270,6 +360,32 @@ app.post('/api/orders/reset', (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Gagal mereset antrean'
+    });
+  }
+});
+
+// Hapus seluruh riwayat omset & penjualan
+app.post('/api/sales/clear', (req, res) => {
+  try {
+    const { resetPin } = req.body || {};
+    const validResetPin = String(process.env.RESET_PIN || '9988').trim();
+
+    if (!resetPin || String(resetPin).trim() !== validResetPin) {
+      return res.status(401).json({
+        success: false,
+        message: 'PIN rahasia salah'
+      });
+    }
+
+    writeSales([]);
+    return res.json({
+      success: true,
+      message: 'Riwayat omset dan data pembeli berhasil dihapus'
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal menghapus riwayat penjualan'
     });
   }
 });

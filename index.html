@@ -166,6 +166,28 @@
     }
     .btn-add:hover { background: var(--primary-dark); transform: translateY(-1px); }
 
+    /* ---------- Payment Method Selector ---------- */
+    .pay-method-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem;
+      margin-bottom: 0.85rem;
+    }
+    .pay-method-btn {
+      border: 2px solid var(--border); background: #F8FAFC;
+      border-radius: 12px; padding: 0.7rem 0.65rem; text-align: left;
+      cursor: pointer; transition: var(--transition);
+    }
+    .pay-method-btn.active {
+      border-color: var(--primary); background: #FFFBEB;
+      box-shadow: 0 4px 12px rgba(217, 119, 6, 0.14);
+    }
+    .pay-method-title {
+      font-size: 0.88rem; font-weight: 800; color: var(--dark);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .pay-method-sub {
+      font-size: 0.74rem; color: var(--gray-text); margin-top: 0.2rem;
+    }
+
     /* ---------- Bottom Nav ---------- */
     .bottom-nav {
       position: fixed; bottom: 0; left: 0; width: 100%;
@@ -268,7 +290,7 @@
     }
     .sales-table-wrap { width: 100%; overflow-x: auto; }
     .sales-table {
-      width: 100%; border-collapse: collapse; font-size: 0.88rem; min-width: 720px;
+      width: 100%; border-collapse: collapse; font-size: 0.88rem; min-width: 780px;
     }
     .sales-table th {
       text-align: left; padding: 0.85rem 0.75rem; background: #F8FAFC;
@@ -445,7 +467,7 @@
       <h2 style="font-size: 1.35rem; font-weight: 800; margin-bottom: 0.4rem;">Keranjang Belanja</h2>
       <p style="color: var(--gray-text); font-size: 0.9rem; margin-bottom: 1.25rem;">Periksa pesananmu sebelum membayar</p>
 
-      <div id="cartItems" style="max-height: 220px; overflow-y: auto; margin-bottom: 1rem;"></div>
+      <div id="cartItems" style="max-height: 200px; overflow-y: auto; margin-bottom: 1rem;"></div>
 
       <div style="display: flex; justify-content: space-between; font-weight: 800; font-size: 1.1rem; margin-bottom: 1rem; border-top: 1px solid var(--border); padding-top: 0.75rem;">
         <span>Total Pembayaran</span>
@@ -457,20 +479,37 @@
         <input type="text" id="customerNameInput" placeholder="Masukkan nama kamu" style="width: 100%; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: 8px; outline: none; font-size: 0.9rem;">
       </div>
 
-      <div style="margin-bottom: 1.25rem;">
-        <label style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--gray-text); margin-bottom: 0.3rem;">EMAIL STRUK PEMBAYARAN</label>
+      <div style="margin-bottom: 0.9rem;">
+        <label style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--gray-text); margin-bottom: 0.3rem;">EMAIL STRUK PEMBAYARAN (WAJIB UNTUK TUNAI)</label>
         <input type="email" id="customerEmailInput" placeholder="nama@email.com" style="width: 100%; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: 8px; outline: none; font-size: 0.9rem;">
       </div>
 
-      <button class="btn-add" onclick="proceedToCheckout()">Pesan & Bayar</button>
+      <div style="margin-bottom: 1.15rem;">
+        <label style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--gray-text); margin-bottom: 0.4rem;">METODE PEMBAYARAN</label>
+        <div class="pay-method-grid">
+          <button type="button" class="pay-method-btn active" id="payOptQris" onclick="selectPaymentMethod('QRIS')">
+            <div class="pay-method-title"><span>QRIS</span><span style="font-size:0.7rem; background:#FEF3C7; color:#B45309; padding:0.1rem 0.45rem; border-radius:999px;">Otomatis</span></div>
+            <div class="pay-method-sub">Scan QRIS langsung diproses</div>
+          </button>
+          <button type="button" class="pay-method-btn" id="payOptTunai" onclick="selectPaymentMethod('TUNAI')">
+            <div class="pay-method-title"><span>Tunai (Cash)</span><span style="font-size:0.7rem; background:#E0F2FE; color:#0369A1; padding:0.1rem 0.45rem; border-radius:999px;">Kasir</span></div>
+            <div class="pay-method-sub">Bayar tunai di booth + struk email</div>
+          </button>
+        </div>
+        <div id="cashNoteBox" style="display:none; background:#EFF6FF; border:1px solid #BFDBFE; color:#1E40AF; font-size:0.8rem; padding:0.65rem 0.8rem; border-radius:8px; font-weight:600;">
+          Setelah klik pesan, bayar tunai di kasir booth. Begitu diterima kasir, struk otomatis dikirim ke email kamu.
+        </div>
+      </div>
+
+      <button class="btn-add" id="checkoutSubmitBtn" onclick="proceedToCheckout()">Pesan & Bayar QRIS</button>
     </div>
   </div>
 
   <!-- Checkout Processing Modal -->
   <div class="modal-overlay" id="checkoutProcessingModal">
     <div class="modal" style="text-align: center; max-width: 340px;">
-      <h3 style="font-size: 1.1rem; font-weight: 800; margin-bottom: 0.5rem;">Memproses Pembayaran</h3>
-      <p id="checkoutStatus" style="font-size: 0.85rem; color: var(--gray-text);">Menghubungkan ke Midtrans...</p>
+      <h3 style="font-size: 1.1rem; font-weight: 800; margin-bottom: 0.5rem;">Memproses Pesanan</h3>
+      <p id="checkoutStatus" style="font-size: 0.85rem; color: var(--gray-text);">Menghubungkan ke server...</p>
     </div>
   </div>
 
@@ -509,15 +548,15 @@
     </div>
   </div>
 
-  <!-- Full-Screen Admin Dashboard (POV Penjual: Antrean + Omset & Data Pembeli) -->
+  <!-- Full-Screen Admin Dashboard -->
   <div class="admin-fullscreen" id="adminModal">
     <div class="admin-topbar">
       <div>
         <h2 style="font-size: 1.35rem; font-weight: 800; margin: 0;">Dashboard Pengelola Q-MATE</h2>
-        <p style="font-size: 0.8rem; opacity: 0.85;">Booth B-04 • Pantau Antrean, Data Pembeli & Total Omset</p>
+        <p style="font-size: 0.8rem; opacity: 0.85;">Booth B-04 • Pantau Antrean QRIS & Tunai, Data Pembeli & Total Omset</p>
       </div>
       <div style="display: flex; align-items: center; gap: 0.6rem;">
-        <button onclick="openResetPinModal()" style="background:#EF4444; color:white; border:none; padding:0.55rem 1rem; border-radius:10px; font-weight:800; font-size:0.85rem; cursor:pointer;">Reset #001</button>
+        <button onclick="openResetPinModal('queue')" style="background:#EF4444; color:white; border:none; padding:0.55rem 1rem; border-radius:10px; font-weight:800; font-size:0.85rem; cursor:pointer;">Reset #001</button>
         <button onclick="closeAdminPanel()" style="background:rgba(255,255,255,0.18); color:white; border:none; padding:0.55rem 1rem; border-radius:10px; font-weight:800; font-size:0.85rem; cursor:pointer;">Tutup</button>
       </div>
     </div>
@@ -533,23 +572,21 @@
     </div>
 
     <div class="admin-body">
-      <!-- View 1: Kelola Antrean Masuk -->
       <div id="adminQueueSection">
         <div id="adminOrderContent"></div>
       </div>
 
-      <!-- View 2: Laporan Omset & Data Pembeli -->
       <div id="adminSalesSection" style="display: none;">
         <div class="kpi-grid">
           <div class="kpi-card">
             <div class="kpi-label">Total Pendapatan (Omset)</div>
             <div class="kpi-value" id="kpiTotalRevenue" style="color: var(--primary);">Rp 0</div>
-            <div class="kpi-sub" id="kpiRevenueScope">Semua transaksi sukses</div>
+            <div class="kpi-sub" id="kpiRevenueSplit">QRIS: Rp 0 • Tunai: Rp 0</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Total Pembeli / Transaksi</div>
             <div class="kpi-value" id="kpiTotalOrders">0</div>
-            <div class="kpi-sub">Transaksi terbayar</div>
+            <div class="kpi-sub" id="kpiOrdersSplit">0 QRIS • 0 Tunai</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Total Item / Paket Terjual</div>
@@ -563,26 +600,30 @@
           </div>
         </div>
 
-        <!-- Ringkasan Penjualan per Produk -->
         <div class="admin-card-box">
           <h3 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 0.85rem;">Rincian Pendapatan per Produk</h3>
           <div id="productBreakdownContent"></div>
         </div>
 
-        <!-- Tabel Data Pembeli & Transaksi -->
         <div class="admin-card-box">
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem;">
             <div>
               <h3 style="font-size: 1.05rem; font-weight: 800;">Data Pembeli & Riwayat Transaksi</h3>
-              <p style="font-size: 0.82rem; color: var(--gray-text);">Data ini tetap tersimpan meskipun nomor antrean di-reset ke #001</p>
+              <p style="font-size: 0.82rem; color: var(--gray-text);">Pesanan tunai otomatis masuk ke sini & terkirim ke email setelah kasir klik "Terima Tunai & Proses"</p>
             </div>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
               <select id="salesPeriodFilter" onchange="renderSalesDashboard()" style="padding: 0.55rem 0.85rem; border: 1px solid var(--border); border-radius: 8px; font-weight: 700; font-size: 0.85rem; outline: none;">
                 <option value="all">Semua Waktu</option>
                 <option value="today">Hari Ini</option>
               </select>
+              <select id="salesMethodFilter" onchange="renderSalesDashboard()" style="padding: 0.55rem 0.85rem; border: 1px solid var(--border); border-radius: 8px; font-weight: 700; font-size: 0.85rem; outline: none;">
+                <option value="all">Semua Metode</option>
+                <option value="QRIS">QRIS Saja</option>
+                <option value="TUNAI">Tunai Saja</option>
+              </select>
               <input type="text" id="salesSearchInput" oninput="renderSalesDashboard()" placeholder="Cari nama / email pembeli..." style="padding: 0.55rem 0.85rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem; outline: none;">
               <button onclick="exportSalesCsv()" style="background:#0D9488; color:white; border:none; padding:0.55rem 0.95rem; border-radius:8px; font-weight:800; font-size:0.85rem; cursor:pointer;">Download CSV</button>
+              <button onclick="openResetPinModal('sales')" style="background:#DC2626; color:white; border:none; padding:0.55rem 0.95rem; border-radius:8px; font-weight:800; font-size:0.85rem; cursor:pointer;">Hapus Riwayat Uji Coba</button>
             </div>
           </div>
 
@@ -593,7 +634,7 @@
                   <th>Antrean</th>
                   <th>Waktu</th>
                   <th>Nama Pembeli</th>
-                  <th>Email</th>
+                  <th>Metode</th>
                   <th>Produk Dibeli</th>
                   <th>Total Bayar</th>
                   <th>Status</th>
@@ -607,14 +648,14 @@
     </div>
   </div>
 
-  <!-- Reset PIN Modal -->
+  <!-- Reset / Clear PIN Modal -->
   <div class="modal-overlay" id="resetPinModal" style="z-index: 2500;">
-    <div class="modal" style="max-width: 340px; text-align: center;">
+    <div class="modal" style="max-width: 360px; text-align: center;">
       <button class="modal-close" onclick="closeResetPinModal()">x</button>
-      <h3 style="margin-bottom: 0.35rem; font-weight: 800;">PIN Rahasia Reset</h3>
-      <p style="font-size: 0.85rem; color: var(--gray-text); margin-bottom: 1rem;">Masukkan PIN khusus untuk mereset antrean ke #001 (riwayat omset tetap aman)</p>
+      <h3 id="resetPinModalTitle" style="margin-bottom: 0.35rem; font-weight: 800;">PIN Rahasia Reset</h3>
+      <p id="resetPinModalDesc" style="font-size: 0.85rem; color: var(--gray-text); margin-bottom: 1rem;">Masukkan PIN khusus untuk mereset antrean ke #001 (riwayat omset tetap aman)</p>
       <input type="password" id="resetSecretPinInput" placeholder="••••" maxlength="10" style="width: 100%; text-align: center; font-size: 1.35rem; letter-spacing: 0.35rem; padding: 0.65rem; border: 1px solid var(--border); border-radius: 8px; outline: none; margin-bottom: 1rem;">
-      <button onclick="confirmResetWithPin()" style="background:#EF4444; color:white; border:none; border-radius:14px; padding:0.9rem 0; font-weight:800; font-size:1rem; cursor:pointer; width:100%;">Konfirmasi Reset #001</button>
+      <button id="resetPinConfirmBtn" onclick="confirmResetWithPin()" style="background:#EF4444; color:white; border:none; border-radius:14px; padding:0.9rem 0; font-weight:800; font-size:1rem; cursor:pointer; width:100%;">Konfirmasi Reset #001</button>
     </div>
   </div>
 
@@ -641,11 +682,23 @@
     let knownOrderIds = new Set();
     let isAdminPanelOpen = false;
     let currentAdminTab = 'queue';
+    let pinActionMode = 'queue';
+    let selectedPaymentMethod = 'QRIS';
 
-    const API_BASE_URL = 'https://website-q-mate-production.up.railway.app';
+    const API_BASE_URL = window.location.origin;
     const STORAGE_KEY = 'qmate_orders_record_v1';
     const SALES_STORAGE_KEY = 'qmate_sales_history_v1';
     const BUYER_ORDERS_KEY = 'qmate_my_order_ids_v1';
+
+    function selectPaymentMethod(method) {
+      selectedPaymentMethod = method === 'TUNAI' ? 'TUNAI' : 'QRIS';
+      document.getElementById('payOptQris').classList.toggle('active', selectedPaymentMethod === 'QRIS');
+      document.getElementById('payOptTunai').classList.toggle('active', selectedPaymentMethod === 'TUNAI');
+      document.getElementById('cashNoteBox').style.display = selectedPaymentMethod === 'TUNAI' ? 'block' : 'none';
+      document.getElementById('checkoutSubmitBtn').textContent = selectedPaymentMethod === 'TUNAI'
+        ? 'Buat Pesanan Tunai'
+        : 'Pesan & Bayar QRIS';
+    }
 
     function loadBuyerOrderIds() {
       try {
@@ -697,6 +750,13 @@
       return String(fallbackIndex + 1).padStart(3, '0');
     }
 
+    function normalizeStatus(rawStatus, paymentMethod) {
+      if (rawStatus === 'Selesai') return 'Selesai';
+      if (rawStatus === 'Menunggu Tunai') return 'Menunggu Tunai';
+      if (rawStatus === 'Diproses') return 'Diproses';
+      return paymentMethod === 'TUNAI' ? 'Menunggu Tunai' : 'Diproses';
+    }
+
     function normalizeOrder(raw, index = 0) {
       const created = raw.createdAt ? new Date(raw.createdAt) : new Date();
       const dateStr = raw.date || created.toLocaleDateString('id-ID', {
@@ -709,19 +769,27 @@
         minute: '2-digit'
       }).replace(':', '.');
 
+      const paymentMethod = raw.paymentMethod === 'TUNAI' ? 'TUNAI' : 'QRIS';
       const qNum = formatQueueNumber(raw.queueNumber, index);
       return {
         orderId: raw.orderId || ('QMATE-' + qNum + '-' + created.getTime().toString().slice(-4)),
         queueNumber: qNum,
         customerName: raw.customerName || 'Pelanggan Q-MATE',
-        customerEmail: raw.customerEmail || 'pelanggan@qmate.com',
+        customerEmail: raw.customerEmail || (paymentMethod === 'TUNAI' ? '-' : 'pelanggan@qmate.com'),
+        paymentMethod,
         items: Array.isArray(raw.items) ? raw.items : [],
         totalAmount: Number(raw.totalAmount) || 0,
         createdAt: raw.createdAt || created.toISOString(),
         date: dateStr,
         time: timeStr,
-        status: raw.status === 'Selesai' ? 'Selesai' : 'Diproses'
+        status: normalizeStatus(raw.status, paymentMethod)
       };
+    }
+
+    function statusPriority(status) {
+      if (status === 'Selesai') return 3;
+      if (status === 'Diproses') return 2;
+      return 1;
     }
 
     function mergeOrders(serverOrders, localOrders, sortByNewestTime = false) {
@@ -738,8 +806,8 @@
           map.set(norm.orderId, norm);
         } else {
           const existing = map.get(norm.orderId);
-          if (existing.status === 'Selesai' || norm.status === 'Selesai') {
-            existing.status = 'Selesai';
+          if (statusPriority(norm.status) > statusPriority(existing.status)) {
+            existing.status = norm.status;
           }
         }
       });
@@ -758,7 +826,8 @@
       const localOrders = loadJsonLocal(STORAGE_KEY);
       const localSales = loadJsonLocal(SALES_STORAGE_KEY);
       ordersList = mergeOrders([], localOrders, false);
-      salesHistoryList = mergeOrders(ordersList, localSales, true);
+      const paidLocalOrders = ordersList.filter(o => o.status !== 'Menunggu Tunai');
+      salesHistoryList = mergeOrders(paidLocalOrders, localSales, true);
 
       try {
         const [ordersRes, salesRes] = await Promise.all([
@@ -773,13 +842,14 @@
           saveJsonLocal(STORAGE_KEY, ordersList);
         }
 
+        const paidOrdersNow = ordersList.filter(o => o.status !== 'Menunggu Tunai');
         if (salesRes && salesRes.ok) {
           const sData = await salesRes.json().catch(() => ({}));
           const remoteSales = Array.isArray(sData) ? sData : (Array.isArray(sData.data) ? sData.data : []);
-          salesHistoryList = mergeOrders([...remoteSales, ...ordersList], localSales, true);
+          salesHistoryList = mergeOrders([...remoteSales, ...paidOrdersNow], localSales, true);
           saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
         } else {
-          salesHistoryList = mergeOrders(ordersList, localSales, true);
+          salesHistoryList = mergeOrders(paidOrdersNow, localSales, true);
           saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
         }
       } catch {}
@@ -791,9 +861,11 @@
     async function persistOrderToBackend(orderObj) {
       saveBuyerOrderId(orderObj.orderId);
       ordersList = mergeOrders([orderObj], ordersList, false);
-      salesHistoryList = mergeOrders([orderObj], salesHistoryList, true);
       saveJsonLocal(STORAGE_KEY, ordersList);
-      saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
+      if (orderObj.status !== 'Menunggu Tunai') {
+        salesHistoryList = mergeOrders([orderObj], salesHistoryList, true);
+        saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
+      }
       knownOrderIds.add(orderObj.orderId);
       updateQuickOmsetBadge();
 
@@ -806,9 +878,11 @@
         const saved = await res.json().catch(() => null);
         if (saved && saved.success && saved.data) {
           ordersList = mergeOrders([saved.data], ordersList, false);
-          salesHistoryList = mergeOrders([saved.data], salesHistoryList, true);
           saveJsonLocal(STORAGE_KEY, ordersList);
-          saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
+          if (saved.data.status !== 'Menunggu Tunai') {
+            salesHistoryList = mergeOrders([saved.data], salesHistoryList, true);
+            saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
+          }
           updateQuickOmsetBadge();
         }
       } catch {}
@@ -816,16 +890,25 @@
 
     async function updateOrderStatusOnBackend(orderId, status) {
       ordersList = ordersList.map(item => item.orderId === orderId ? { ...item, status } : item);
-      salesHistoryList = salesHistoryList.map(item => item.orderId === orderId ? { ...item, status } : item);
       saveJsonLocal(STORAGE_KEY, ordersList);
-      saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
+
+      const updatedTarget = ordersList.find(item => item.orderId === orderId);
+      if (updatedTarget && status !== 'Menunggu Tunai') {
+        salesHistoryList = mergeOrders([updatedTarget], salesHistoryList, true);
+        saveJsonLocal(SALES_STORAGE_KEY, salesHistoryList);
+      }
+      updateQuickOmsetBadge();
+
       try {
-        await fetch(`${API_BASE_URL}/api/orders/${encodeURIComponent(orderId)}`, {
+        const res = await fetch(`${API_BASE_URL}/api/orders/${encodeURIComponent(orderId)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ status })
         });
-      } catch {}
+        return await res.json().catch(() => null);
+      } catch {
+        return null;
+      }
     }
 
     function playNewOrderBeep() {
@@ -853,7 +936,7 @@
       if (hadKnown && newOrders.length > 0 && isAdminPanelOpen) {
         const latest = newOrders[0];
         playNewOrderBeep();
-        showToast(`Pesanan baru masuk: Antrean #${latest.queueNumber} (${latest.customerName})`);
+        showToast(`Pesanan ${latest.paymentMethod} masuk: Antrean #${latest.queueNumber} (${latest.customerName})`);
       }
 
       if (isAdminPanelOpen) {
@@ -963,8 +1046,18 @@
       }
     }
 
-    function openResetPinModal() {
+    function openResetPinModal(mode = 'queue') {
+      pinActionMode = mode;
       document.getElementById('resetSecretPinInput').value = '';
+      if (mode === 'sales') {
+        document.getElementById('resetPinModalTitle').textContent = 'Hapus Riwayat Uji Coba';
+        document.getElementById('resetPinModalDesc').textContent = 'Masukkan PIN rahasia untuk menghapus seluruh riwayat omset & data pembeli uji coba';
+        document.getElementById('resetPinConfirmBtn').textContent = 'Konfirmasi Hapus Riwayat';
+      } else {
+        document.getElementById('resetPinModalTitle').textContent = 'PIN Rahasia Reset';
+        document.getElementById('resetPinModalDesc').textContent = 'Masukkan PIN khusus untuk mereset antrean ke #001 (riwayat omset tetap aman)';
+        document.getElementById('resetPinConfirmBtn').textContent = 'Konfirmasi Reset #001';
+      }
       document.getElementById('resetPinModal').classList.add('open');
     }
 
@@ -975,7 +1068,33 @@
     async function confirmResetWithPin() {
       const pin = document.getElementById('resetSecretPinInput').value.trim();
       if (!pin) {
-        showToast('Masukkan PIN rahasia reset terlebih dahulu.');
+        showToast('Masukkan PIN rahasia terlebih dahulu.');
+        return;
+      }
+
+      if (pinActionMode === 'sales') {
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/sales/clear`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ resetPin: pin })
+          });
+          const data = await res.json().catch(() => ({}));
+
+          if (!res.ok || !data.success) {
+            showToast(data.message || 'PIN rahasia salah.');
+            return;
+          }
+
+          closeResetPinModal();
+          salesHistoryList = [];
+          localStorage.removeItem(SALES_STORAGE_KEY);
+          updateQuickOmsetBadge();
+          renderSalesDashboard();
+          showToast('Riwayat omset dan data pembeli uji coba berhasil dihapus.');
+        } catch {
+          showToast('Gagal menghubungi server untuk menghapus riwayat.');
+        }
         return;
       }
 
@@ -1061,17 +1180,45 @@
       totalEl.textContent = 'Rp ' + total.toLocaleString('id-ID');
     }
 
-    function proceedToCheckout() {
+    async function proceedToCheckout() {
       if (cart.length === 0) return showToast('Keranjang masih kosong.');
-      const name = document.getElementById('customerNameInput').value.trim() || 'Pelanggan Q-MATE';
-      const email = document.getElementById('customerEmailInput').value.trim() || 'pelanggan@qmate.com';
+      const rawName = document.getElementById('customerNameInput').value.trim();
+      const rawEmail = document.getElementById('customerEmailInput').value.trim();
+
+      if (selectedPaymentMethod === 'TUNAI' && !rawName) {
+        showToast('Masukkan nama kamu agar kasir mudah memanggil pesanan.');
+        return;
+      }
+      if (selectedPaymentMethod === 'TUNAI' && (!rawEmail || !rawEmail.includes('@'))) {
+        showToast('Masukkan email aktif agar struk pembayaran tunai bisa dikirim.');
+        return;
+      }
+
+      const name = rawName || 'Pelanggan Q-MATE';
+      const email = rawEmail || 'pelanggan@qmate.com';
       const itemsSnapshot = cart.map(item => ({ ...item }));
       const total = itemsSnapshot.reduce((sum, item) => sum + item.harga * item.qty, 0);
       closeCartModal();
 
       const procModal = document.getElementById('checkoutProcessingModal');
+      const statusText = document.getElementById('checkoutStatus');
       procModal.classList.add('open');
 
+      if (selectedPaymentMethod === 'TUNAI') {
+        statusText.textContent = 'Mencatat pesanan tunai ke antrean kasir...';
+        try {
+          await completeOrder(name, email, itemsSnapshot, total, null, 'TUNAI');
+          procModal.classList.remove('open');
+          showToast('Pesanan tunai dibuat! Bayar di kasir agar struk dikirim ke emailmu.');
+          openOrderModal();
+        } catch {
+          procModal.classList.remove('open');
+          showToast('Gagal membuat pesanan tunai. Coba lagi.');
+        }
+        return;
+      }
+
+      statusText.textContent = 'Menghubungkan ke Midtrans...';
       fetch(`${API_BASE_URL}/api/transactions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1107,8 +1254,8 @@
 
         window.snap.pay(token, {
           onSuccess: async function(res) {
-            await completeOrder(name, email, itemsSnapshot, total, orderIdFromServer || (res && res.order_id));
-            showToast('Pembayaran berhasil. Pesanan masuk ke antrean.');
+            await completeOrder(name, email, itemsSnapshot, total, orderIdFromServer || (res && res.order_id), 'QRIS');
+            showToast('Pembayaran QRIS berhasil. Pesanan masuk ke antrean.');
           },
           onPending: function() {
             showToast('Pembayaran belum selesai. Pesanan belum masuk ke antrean.');
@@ -1127,18 +1274,20 @@
       });
     }
 
-    async function completeOrder(name, email, itemsSnapshot, total, customOrderId = null) {
+    async function completeOrder(name, email, itemsSnapshot, total, customOrderId = null, paymentMethod = 'QRIS') {
       const now = new Date();
+      const isCash = paymentMethod === 'TUNAI';
       const orderObj = normalizeOrder({
-        orderId: customOrderId || ('QMATE-' + now.getTime() + '-' + Math.floor(100 + Math.random() * 900)),
+        orderId: customOrderId || ('QMATE-' + (isCash ? 'CASH-' : '') + now.getTime() + '-' + Math.floor(100 + Math.random() * 900)),
         customerName: name,
         customerEmail: email,
+        paymentMethod,
         items: itemsSnapshot,
         totalAmount: total,
         createdAt: now.toISOString(),
         date: now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
         time: now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.'),
-        status: 'Diproses'
+        status: isCash ? 'Menunggu Tunai' : 'Diproses'
       }, ordersList.length);
 
       await persistOrderToBackend(orderObj);
@@ -1147,18 +1296,44 @@
     }
 
     function renderOrderCard(o, isAdmin) {
-      const badgeBg = o.status === 'Selesai' ? '#DCFCE7' : '#FEF3C7';
-      const badgeColor = o.status === 'Selesai' ? '#15803D' : 'var(--primary-dark)';
-      const actionHtml = isAdmin
-        ? (o.status !== 'Selesai'
-            ? `<button onclick="markOrderDone('${o.orderId}')" style="background:#10B981; color:white; border:none; padding:0.55rem 1.1rem; border-radius:8px; font-weight:800; cursor:pointer;">Selesaikan</button>`
-            : `<span style="color:#10B981; font-weight:800;">Selesai</span>`)
-        : '';
+      let badgeBg = '#FEF3C7';
+      let badgeColor = 'var(--primary-dark)';
+      let leftBorderColor = 'var(--primary)';
+
+      if (o.status === 'Selesai') {
+        badgeBg = '#DCFCE7';
+        badgeColor = '#15803D';
+        leftBorderColor = '#10B981';
+      } else if (o.status === 'Menunggu Tunai') {
+        badgeBg = '#DBEAFE';
+        badgeColor = '#1D4ED8';
+        leftBorderColor = '#2563EB';
+      }
+
+      const methodBadge = o.paymentMethod === 'TUNAI'
+        ? `<span style="font-size:0.72rem; font-weight:800; background:#E0F2FE; color:#0369A1; padding:0.15rem 0.55rem; border-radius:999px; margin-left:0.4rem;">TUNAI</span>`
+        : `<span style="font-size:0.72rem; font-weight:800; background:#F3E8FF; color:#6D28D9; padding:0.15rem 0.55rem; border-radius:999px; margin-left:0.4rem;">QRIS</span>`;
+
+      let actionHtml = '';
+      if (isAdmin) {
+        if (o.status === 'Menunggu Tunai') {
+          actionHtml = `<button onclick="confirmCashPayment('${o.orderId}')" style="background:#2563EB; color:white; border:none; padding:0.55rem 1.1rem; border-radius:8px; font-weight:800; cursor:pointer;">Terima Tunai & Proses</button>`;
+        } else if (o.status !== 'Selesai') {
+          actionHtml = `<button onclick="markOrderDone('${o.orderId}')" style="background:#10B981; color:white; border:none; padding:0.55rem 1.1rem; border-radius:8px; font-weight:800; cursor:pointer;">Selesaikan</button>`;
+        } else {
+          actionHtml = `<span style="color:#10B981; font-weight:800;">Selesai</span>`;
+        }
+      } else if (o.status === 'Menunggu Tunai') {
+        actionHtml = `<span style="font-size:0.8rem; font-weight:700; color:#1D4ED8;">Silakan bayar tunai di kasir booth</span>`;
+      }
 
       return `
-        <div style="background:#FFFFFF; padding:1.25rem; border-radius:14px; margin-bottom:1rem; border:1px solid var(--border); border-left:5px solid var(--primary); box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
-            <b style="font-size:1.05rem; color:var(--dark);">Antrean #${o.queueNumber}</b>
+        <div style="background:#FFFFFF; padding:1.25rem; border-radius:14px; margin-bottom:1rem; border:1px solid var(--border); border-left:5px solid ${leftBorderColor}; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem; gap:0.5rem; flex-wrap:wrap;">
+            <div>
+              <b style="font-size:1.05rem; color:var(--dark);">Antrean #${o.queueNumber}</b>
+              ${methodBadge}
+            </div>
             <span style="font-size:0.8rem; font-weight:800; background:${badgeBg}; color:${badgeColor}; padding:0.2rem 0.65rem; border-radius:var(--radius-pill);">${o.status}</span>
           </div>
           <div style="font-size:0.8rem; color:var(--gray-text); margin-bottom:0.25rem;">ID: <b>${o.orderId}</b> • ${o.date} • Jam ${o.time}</div>
@@ -1166,12 +1341,27 @@
           <div style="background:#F8FAFC; padding:0.75rem; border-radius:8px; border:1px solid var(--border); margin-bottom:0.75rem;">
             ${o.items.map(i => `<div style="display:flex; justify-content:space-between; font-size:0.9rem; font-weight:700; color:var(--dark); margin-bottom:0.25rem;"><span>${i.nama}</span><span>x${i.qty} (Rp ${(i.harga * i.qty).toLocaleString('id-ID')})</span></div>`).join('')}
           </div>
-          <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
             <span style="font-weight:800; font-size:1rem; color:var(--primary);">Total: Rp ${o.totalAmount.toLocaleString('id-ID')}</span>
             ${actionHtml}
           </div>
         </div>
       `;
+    }
+
+    async function confirmCashPayment(orderId) {
+      const resp = await updateOrderStatusOnBackend(orderId, 'Diproses');
+      renderAdminOrders();
+      renderSalesDashboard();
+      const target = ordersList.find(item => item.orderId === orderId);
+      if (target) {
+        const emailSent = resp && resp.email && resp.email.sent;
+        showToast(
+          emailSent
+            ? `Tunai Antrean #${target.queueNumber} diterima & struk terkirim ke email!`
+            : `Tunai Antrean #${target.queueNumber} diterima & masuk omset.`
+        );
+      }
     }
 
     async function markOrderDone(orderId) {
@@ -1212,8 +1402,10 @@
 
     function getFilteredSalesList() {
       const periodEl = document.getElementById('salesPeriodFilter');
+      const methodEl = document.getElementById('salesMethodFilter');
       const searchEl = document.getElementById('salesSearchInput');
       const period = periodEl ? periodEl.value : 'all';
+      const method = methodEl ? methodEl.value : 'all';
       const keyword = searchEl ? searchEl.value.trim().toLowerCase() : '';
       const todayStr = new Date().toLocaleDateString('id-ID', {
         day: '2-digit',
@@ -1222,7 +1414,9 @@
       });
 
       return salesHistoryList.filter((o) => {
+        if (o.status === 'Menunggu Tunai') return false;
         if (period === 'today' && o.date !== todayStr) return false;
+        if (method !== 'all' && o.paymentMethod !== method) return false;
         if (keyword) {
           const matchName = String(o.customerName || '').toLowerCase().includes(keyword);
           const matchEmail = String(o.customerEmail || '').toLowerCase().includes(keyword);
@@ -1236,23 +1430,36 @@
     function updateQuickOmsetBadge() {
       const badge = document.getElementById('adminQuickOmsetBadge');
       if (!badge) return;
-      const totalAll = salesHistoryList.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+      const totalAll = salesHistoryList
+        .filter(o => o.status !== 'Menunggu Tunai')
+        .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
       badge.textContent = `Total Omset: Rp ${totalAll.toLocaleString('id-ID')}`;
     }
 
     function renderSalesDashboard() {
       updateQuickOmsetBadge();
       const filtered = getFilteredSalesList();
-      const periodEl = document.getElementById('salesPeriodFilter');
-      const isToday = periodEl && periodEl.value === 'today';
 
       let totalRevenue = 0;
+      let qrisRevenue = 0;
+      let cashRevenue = 0;
+      let qrisCount = 0;
+      let cashCount = 0;
       let totalQty = 0;
       let totalPcs = 0;
       const productStats = new Map();
 
       filtered.forEach((o) => {
-        totalRevenue += Number(o.totalAmount) || 0;
+        const amt = Number(o.totalAmount) || 0;
+        totalRevenue += amt;
+        if (o.paymentMethod === 'TUNAI') {
+          cashRevenue += amt;
+          cashCount += 1;
+        } else {
+          qrisRevenue += amt;
+          qrisCount += 1;
+        }
+
         (o.items || []).forEach((it) => {
           const qty = Number(it.qty) || 0;
           const sub = (Number(it.harga) || 0) * qty;
@@ -1267,8 +1474,9 @@
       });
 
       document.getElementById('kpiTotalRevenue').textContent = 'Rp ' + totalRevenue.toLocaleString('id-ID');
-      document.getElementById('kpiRevenueScope').textContent = isToday ? 'Pendapatan hari ini' : 'Semua transaksi sukses';
+      document.getElementById('kpiRevenueSplit').textContent = `QRIS: Rp ${qrisRevenue.toLocaleString('id-ID')} • Tunai: Rp ${cashRevenue.toLocaleString('id-ID')}`;
       document.getElementById('kpiTotalOrders').textContent = filtered.length.toLocaleString('id-ID');
+      document.getElementById('kpiOrdersSplit').textContent = `${qrisCount} QRIS • ${cashCount} Tunai`;
       document.getElementById('kpiTotalQty').textContent = totalQty.toLocaleString('id-ID');
       document.getElementById('kpiTotalPcs').textContent = `${totalPcs.toLocaleString('id-ID')} pcs piscok keluar`;
 
@@ -1310,13 +1518,16 @@
       tbody.innerHTML = filtered.map((o) => {
         const badgeBg = o.status === 'Selesai' ? '#DCFCE7' : '#FEF3C7';
         const badgeColor = o.status === 'Selesai' ? '#15803D' : '#B45309';
+        const methodPill = o.paymentMethod === 'TUNAI'
+          ? `<span style="font-size:0.75rem; font-weight:800; background:#E0F2FE; color:#0369A1; padding:0.2rem 0.55rem; border-radius:999px;">TUNAI</span>`
+          : `<span style="font-size:0.75rem; font-weight:800; background:#F3E8FF; color:#6D28D9; padding:0.2rem 0.55rem; border-radius:999px;">QRIS</span>`;
         const itemsText = (o.items || []).map(i => `${i.nama} (x${i.qty})`).join('<br>');
         return `
           <tr>
             <td><b>#${o.queueNumber}</b></td>
             <td>${o.date}<br><span style="color:var(--gray-text); font-size:0.78rem;">Jam ${o.time}</span></td>
-            <td><b>${o.customerName}</b></td>
-            <td style="color:var(--gray-text);">${o.customerEmail}</td>
+            <td><b>${o.customerName}</b><br><span style="color:var(--gray-text); font-size:0.78rem;">${o.customerEmail}</span></td>
+            <td>${methodPill}</td>
             <td>${itemsText}</td>
             <td style="font-weight:800; color:var(--primary-dark); white-space:nowrap;">Rp ${o.totalAmount.toLocaleString('id-ID')}</td>
             <td><span style="font-size:0.75rem; font-weight:800; background:${badgeBg}; color:${badgeColor}; padding:0.2rem 0.6rem; border-radius:999px;">${o.status}</span></td>
@@ -1332,7 +1543,7 @@
         return;
       }
 
-      const headers = ['Antrean', 'Order ID', 'Tanggal', 'Jam', 'Nama Pembeli', 'Email', 'Produk Dibeli', 'Total Bayar', 'Status'];
+      const headers = ['Antrean', 'Order ID', 'Tanggal', 'Jam', 'Nama Pembeli', 'Email', 'Metode Bayar', 'Produk Dibeli', 'Total Bayar', 'Status'];
       const rows = filtered.map((o) => {
         const itemsStr = (o.items || []).map(i => `${i.nama} x${i.qty}`).join(' | ');
         return [
@@ -1342,6 +1553,7 @@
           o.time,
           o.customerName,
           o.customerEmail,
+          o.paymentMethod,
           itemsStr,
           o.totalAmount,
           o.status
