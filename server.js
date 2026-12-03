@@ -1,7 +1,6 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
-const nodemailer = require('nodemailer');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -56,31 +55,18 @@ function writeSales(sales) {
   writeJsonArray(SALES_FILE, sales);
 }
 
-function createMailTransporter() {
-  const user = (process.env.MAIL_USER || '').trim();
-  const pass = (process.env.MAIL_PASS || '').replace(/\s+/g, '').trim();
-  if (!user || !pass) return null;
-
-  return nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 465,
-    secure: true,
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
-    auth: { user, pass }
-  });
-}
-
 async function sendCashOrderEmail(order) {
   const recipient = String(order.customerEmail || '').trim();
   if (!recipient || recipient === '-' || !recipient.includes('@')) {
     return { sent: false, reason: 'Email pelanggan tidak valid' };
   }
 
-  const transporter = createMailTransporter();
-  if (!transporter) {
-    return { sent: false, reason: 'MAIL_USER atau MAIL_PASS belum diatur di Railway' };
+  const apiKey = (process.env.RESEND_API_KEY || '').trim();
+  const fromEmail = (process.env.MAIL_FROM || 'onboarding@resend.dev').trim();
+  const fromName = (process.env.MAIL_FROM_NAME || 'Q-MATE').trim();
+
+  if (!apiKey) {
+    return { sent: false, reason: 'RESEND_API_KEY belum diatur di Railway' };
   }
 
   const itemsRows = (order.items || [])
@@ -93,40 +79,52 @@ async function sendCashOrderEmail(order) {
     `)
     .join('');
 
-  const fromName = (process.env.MAIL_FROM_NAME || 'Q-MATE').trim();
-  const mailOptions = {
-    from: `"${fromName}" <${String(process.env.MAIL_USER || '').trim()}>`,
-    to: recipient,
-    subject: `Struk Pesanan Tunai #${order.queueNumber} (${order.orderId}) - Q-MATE`,
-    html: `
-      <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
-        <h2 style="margin:0 0 6px; color:#A25A34;">Q-MATE — Pembayaran Tunai Diterima</h2>
-        <p style="margin:0 0 14px; color:#64748b; font-size:14px;">Terima kasih, <b>${order.customerName}</b>! Pembayaran tunai kamu sudah dikonfirmasi kasir dan pesanan sedang diproses.</p>
-        <div style="background:#f8fafc; padding:12px; border-radius:8px; margin-bottom:14px; font-size:13px;">
-          <div><b>Nomor Antrean:</b> #${order.queueNumber}</div>
-          <div><b>ID Pesanan:</b> ${order.orderId}</div>
-          <div><b>Metode Bayar:</b> TUNAI (Cash)</div>
-          <div><b>Waktu:</b> ${order.date} • Jam ${order.time}</div>
-        </div>
-        <table style="width:100%; border-collapse:collapse; font-size:14px; margin-bottom:14px;">
-          <thead>
-            <tr style="background:#fef3c7; text-align:left;">
-              <th style="padding:8px;">Menu</th>
-              <th style="padding:8px; text-align:center;">Qty</th>
-              <th style="padding:8px; text-align:right;">Subtotal</th>
-            </tr>
-          </thead>
-          <tbody>${itemsRows}</tbody>
-        </table>
-        <div style="font-size:16px; font-weight:bold; text-align:right; color:#B45309;">
-          Total Dibayar: Rp ${Number(order.totalAmount || 0).toLocaleString('id-ID')}
-        </div>
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
+      <h2 style="margin:0 0 6px; color:#A25A34;">Q-MATE — Pembayaran Tunai Diterima</h2>
+      <p style="margin:0 0 14px; color:#64748b; font-size:14px;">Terima kasih, <b>${order.customerName}</b>! Pembayaran tunai kamu sudah dikonfirmasi kasir dan pesanan sedang diproses.</p>
+      <div style="background:#f8fafc; padding:12px; border-radius:8px; margin-bottom:14px; font-size:13px;">
+        <div><b>Nomor Antrean:</b> #${order.queueNumber}</div>
+        <div><b>ID Pesanan:</b> ${order.orderId}</div>
+        <div><b>Metode Bayar:</b> TUNAI (Cash)</div>
+        <div><b>Waktu:</b> ${order.date} • Jam ${order.time}</div>
       </div>
-    `
-  };
+      <table style="width:100%; border-collapse:collapse; font-size:14px; margin-bottom:14px;">
+        <thead>
+          <tr style="background:#fef3c7; text-align:left;">
+            <th style="padding:8px;">Menu</th>
+            <th style="padding:8px; text-align:center;">Qty</th>
+            <th style="padding:8px; text-align:right;">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>${itemsRows}</tbody>
+      </table>
+      <div style="font-size:16px; font-weight:bold; text-align:right; color:#B45309;">
+        Total Dibayar: Rp ${Number(order.totalAmount || 0).toLocaleString('id-ID')}
+      </div>
+    </div>
+  `;
 
-  await transporter.sendMail(mailOptions);
-  return { sent: true };
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      from: `${fromName} <${fromEmail}>`,
+      to: [recipient],
+      subject: `Struk Pesanan Tunai #${order.queueNumber} (${order.orderId}) - Q-MATE`,
+      html: htmlBody
+    })
+  });
+
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    return { sent: false, reason: result.message || `HTTP ${response.status}` };
+  }
+
+  return { sent: true, id: result.id };
 }
 
 // Verifikasi Login Email & Password Admin
@@ -337,6 +335,8 @@ app.patch('/api/orders/:orderId', async (req, res) => {
       emailResult = await sendCashOrderEmail(target);
       if (emailResult && !emailResult.sent) {
         console.error('Email struk tunai tidak terkirim:', emailResult.reason);
+      } else {
+        console.log('Email struk tunai terkirim:', emailResult.id || target.orderId);
       }
     } catch (err) {
       console.error('Gagal mengirim email struk tunai:', err.message);
